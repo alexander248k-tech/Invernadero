@@ -18,7 +18,6 @@
       justify-content: center;
     }
 
-    /* Caja 16:9 que siempre cabe completa dentro de la ventana */
     #unity-stage {
       position: relative;
       width: min(100vw, calc(100vh * 16 / 9));
@@ -43,18 +42,26 @@
   <script>
     const TARGET_W = 1920;
     const TARGET_H = 1080;
-    const canvas = document.querySelector("#unity-canvas");
+    const canvas = document.getElementById("unity-canvas");
+    const stage = document.getElementById("unity-stage");
 
-    function lockCanvasResolution() {
+    let isApplyingSize = false;
+
+    function force1080p() {
+      if (isApplyingSize) return;
+      isApplyingSize = true;
       if (canvas.width !== TARGET_W) canvas.width = TARGET_W;
       if (canvas.height !== TARGET_H) canvas.height = TARGET_H;
+      isApplyingSize = false;
     }
-    lockCanvasResolution();
 
-    // Evita que el loader o scripts sobreescriban el buffer 1920x1080
-    const canvasObserver = new MutationObserver(lockCanvasResolution);
-    canvasObserver.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] });
+    // Observa cambios del loader sin disparar bucles infinitos
+    const observer = new MutationObserver(() => {
+      queueMicrotask(force1080p);
+    });
+    observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] });
 
+    // Si tu build usa .br o .gz, ajusta los nombres aquí
     const config = {
       dataUrl: "Build/Invernadero-WEB.data",
       frameworkUrl: "Build/Invernadero-WEB.framework.js",
@@ -63,21 +70,29 @@
       companyName: "UMB",
       productName: "Invernadero",
       productVersion: "1.0",
-      devicePixelRatio: 1
+      matchWebGLToCanvasSize: false
     };
 
-    createUnityInstance(canvas, config).then((unityInstance) => {
-      lockCanvasResolution();
-      window.addEventListener("resize", lockCanvasResolution);
+    force1080p();
 
-      // Si quieres fullscreen real tras el primer clic/toque (opcional)
-      const stage = document.querySelector("#unity-stage");
-      const enterFsOnce = () => {
-        if (!document.fullscreenElement && stage.requestFullscreen) {
-          stage.requestFullscreen().catch(() => {});
+    createUnityInstance(canvas, config, () => {}).then((unityInstance) => {
+      force1080p();
+
+      // Reaplica 1920x1080 tras el resize del navegador
+      window.addEventListener("resize", () => {
+        requestAnimationFrame(force1080p);
+      });
+
+      // Fullscreen del stage solo si el usuario lo pide con un botón o tecla (ej. F9)
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "F9") {
+          if (!document.fullscreenElement && stage.requestFullscreen) {
+            stage.requestFullscreen().catch(() => {});
+          } else if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
         }
-      };
-      canvas.addEventListener("pointerdown", enterFsOnce, { once: true });
+      });
     });
   </script>
 </body>
